@@ -309,6 +309,14 @@ e. sewer_infiltration_water includes upstream log cards
 f. waste_water_production includes upstream log cards
 g. _dim values respectively
 
+Downstream log card chains must terminate for this aggregation. After refresh,
+affected rows have NULL totals and ``topology_valid`` set to false; a database warning
+reports the affected log card IDs. Unaffected rows remain available. Correct the
+references and refresh the view to recover the totals. Updating stored catchment
+totals is blocked while invalid aggregate rows exist. Database upgrades, backup
+restores and DSS import and export do not enforce this aggregation-specific condition.
+As with any materialized view, results reflect the last refresh.
+
 
 Both views map ``catchment_area`` and ``log_card`` via the following procedure:
 

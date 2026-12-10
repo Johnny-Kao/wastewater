@@ -1,23 +1,5 @@
 CREATE MATERIALIZED VIEW tww_app.vw_catchment_area_totals_aggregated AS
-	 SELECT
-		  ca_tot.obj_id
-		, round(ca_agg.population)::int as population
-		, ca_agg.surface_area
-		, ca_agg.surface_imp
-		, ca_agg.surface_red
-		, ca_agg.sewer_infiltration_water
-		, ca_agg.waste_water_production
-		, round(ca_agg.population_dim)::int as population_dim
-		, ca_agg.surface_dim
-		, ca_agg.surface_imp_dim
-		, ca_agg.surface_red_dim
-	    , ca_agg.sewer_infiltration_water_dim
-		, ca_agg.waste_water_production_dim
-	 FROM tww_od.catchment_area_totals ca_tot
-     LEFT JOIN tww_od.hydraulic_char_data hcd ON hcd.obj_id::text = ca_tot.fk_hydraulic_char_data::text
-     LEFT JOIN tww_od.wastewater_node wn ON hcd.fk_wastewater_node::text = wn.obj_id::text
-     LEFT JOIN (
-	   WITH RECURSIVE log_card_tree AS
+WITH RECURSIVE log_card_tree AS
         (
         SELECT
           obj_id,
@@ -38,8 +20,38 @@ CREATE MATERIALIZED VIEW tww_app.vw_catchment_area_totals_aggregated AS
           tww_od.log_card lc
         JOIN
           log_card_tree lt ON lc.fk_next_special_building = lt.obj_id
+        ),
+        unrooted_cards AS MATERIALIZED (
+          SELECT lc.obj_id, lc.fk_pwwf_wastewater_node
+          FROM tww_od.log_card lc
+          WHERE NOT EXISTS (SELECT 1 FROM log_card_tree r WHERE r.obj_id = lc.obj_id)
+        ),
+        unrooted_nodes AS (
+          SELECT DISTINCT fk_pwwf_wastewater_node AS obj_id
+          FROM unrooted_cards
+          WHERE fk_pwwf_wastewater_node IS NOT NULL
         )
-        , log_card_agg as(
+	 SELECT
+		  ca_tot.obj_id
+		, round(ca_agg.population)::int as population
+		, ca_agg.surface_area
+		, ca_agg.surface_imp
+		, ca_agg.surface_red
+		, ca_agg.sewer_infiltration_water
+		, ca_agg.waste_water_production
+		, round(ca_agg.population_dim)::int as population_dim
+		, ca_agg.surface_dim
+		, ca_agg.surface_imp_dim
+		, ca_agg.surface_red_dim
+	    , ca_agg.sewer_infiltration_water_dim
+		, ca_agg.waste_water_production_dim
+		, invalid_node.obj_id IS NULL AS topology_valid
+	 FROM tww_od.catchment_area_totals ca_tot
+     LEFT JOIN tww_od.hydraulic_char_data hcd ON hcd.obj_id::text = ca_tot.fk_hydraulic_char_data::text
+     LEFT JOIN tww_od.wastewater_node wn ON hcd.fk_wastewater_node::text = wn.obj_id::text
+     LEFT JOIN unrooted_nodes invalid_node ON invalid_node.obj_id = wn.obj_id
+     LEFT JOIN (
+	   WITH log_card_agg as(
         SELECT
           obj_id as child,
           unnest(log_card_path) as parent
@@ -163,6 +175,9 @@ CREATE MATERIALIZED VIEW tww_app.vw_catchment_area_totals_aggregated AS
 		  lc.fk_pwwf_wastewater_node
       )ca_agg
         ON ca_agg.fk_pwwf_wastewater_node::text = wn.obj_id::text
+        AND invalid_node.obj_id IS NULL
+   WHERE (SELECT tww_app.warn_log_card_topology(
+       (SELECT string_agg(obj_id::text, ', ' ORDER BY obj_id) FROM unrooted_cards)))
    WITH DATA;
 
 CREATE UNIQUE INDEX in_app_vw_catchment_area_totals_aggregated_obj_id

@@ -6,6 +6,9 @@ CREATE OR REPLACE FUNCTION tww_app.update_catchment_area_totals(_obj_id text, _a
 BEGIN
 
 REFRESH MATERIALIZED VIEW tww_app.vw_catchment_area_totals_aggregated WITH DATA;
+IF EXISTS (SELECT 1 FROM tww_app.vw_catchment_area_totals_aggregated WHERE NOT topology_valid) THEN
+    RAISE EXCEPTION 'Cannot update stored catchment totals: invalid log card topology';
+END IF;
 
 WITH ca AS (
 	SELECT obj_id
