@@ -131,6 +131,83 @@ class TestCatchmentAreaTotals(unittest.TestCase, DbTestBase):
         self.update("log_card", {"fk_next_special_building": card}, tributary, schema="tww_od")
         self.assert_totals(totals, expected)
 
+    def test_circular_downstream_references(self):
+        view = "tww_app.vw_catchment_area_totals_aggregated"
+        for multi_node in (False, True):
+            with self.subTest(multi_node=multi_node), self.conn.transaction(force_rollback=True):
+                a, node_a = self.make_log_card("Terminal", 2601000)
+                b, node_b = self.make_log_card("Upstream", 2601100)
+                c, node_c = self.make_log_card("Independent", 2601200)
+                d, node_d = self.make_log_card("Tributary", 2601300)
+                totals = {
+                    card: self.make_totals(node)
+                    for card, node in ((a, node_a), (b, node_b), (c, node_c), (d, node_d))
+                }
+                for card, population in ((a, 10), (b, 20), (c, 30), (d, 40)):
+                    self.insert(
+                        "catchment_area",
+                        {
+                            "surface_area": 1,
+                            "fk_special_building_ww_current": card,
+                            "population_density_current": population,
+                            "waste_water_production_current": population,
+                        },
+                        schema="tww_od",
+                    )
+                self.update("log_card", {"fk_next_special_building": a}, b, schema="tww_od")
+                self.update("log_card", {"fk_next_special_building": b}, d, schema="tww_od")
+                self.assert_totals(totals[a], {"population": 70, "waste_water_production": 70})
+                self.assert_totals(totals[c], {"population": 30})
+
+                downstream = b if multi_node else a
+                self.update(
+                    "log_card", {"fk_next_special_building": downstream}, a, schema="tww_od"
+                )
+                for query in (
+                    f"REFRESH MATERIALIZED VIEW {view}",
+                    f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view}",
+                    "SELECT tww_app.refresh_materialized_views('tww_app', NULL, true)",
+                ):
+                    self.cursor().execute(query)
+                    for affected in (a, b, d):
+                        row = self.select("vw_catchment_area_totals_aggregated", totals[affected])
+                        self.assertFalse(row["topology_valid"])
+                        for field, value in row.items():
+                            if field not in ("obj_id", "topology_valid"):
+                                self.assertIsNone(value, field)
+                    row = self.select("vw_catchment_area_totals_aggregated", totals[c])
+                    self.assertTrue(row["topology_valid"])
+                    self.assertEqual(row["population"], 30)
+                    self.assertEqual(
+                        self.select("log_card", a, schema="tww_od")["fk_next_special_building"],
+                        downstream,
+                    )
+
+                before = self.cursor()
+                before.execute(
+                    "SELECT to_jsonb(cat) FROM tww_od.catchment_area_totals cat ORDER BY obj_id"
+                )
+                original = before.fetchall()
+                with self.assertRaisesRegex(
+                    psycopg.Error,
+                    "Cannot update stored catchment totals: invalid log card topology",
+                ), self.conn.transaction():
+                    self.cursor().execute(
+                        "SELECT tww_app.update_catchment_area_totals(NULL, true)"
+                    )
+                after = self.cursor()
+                after.execute(
+                    "SELECT to_jsonb(cat) FROM tww_od.catchment_area_totals cat ORDER BY obj_id"
+                )
+                self.assertEqual(after.fetchall(), original)
+
+                self.update("log_card", {"fk_next_special_building": None}, a, schema="tww_od")
+                self.assert_totals(
+                    totals[a],
+                    {"population": 70, "waste_water_production": 70, "topology_valid": True},
+                )
+                self.assert_totals(totals[c], {"population": 30, "topology_valid": True})
+
 
 if __name__ == "__main__":
     unittest.main()
