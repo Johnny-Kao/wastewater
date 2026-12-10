@@ -1,23 +1,5 @@
 CREATE MATERIALIZED VIEW tww_app.vw_catchment_area_totals_aggregated AS
-	 SELECT
-		  ca_tot.obj_id
-		, round(ca_agg.population)::int as population
-		, ca_agg.surface_area
-		, ca_agg.surface_imp
-		, ca_agg.surface_red
-		, ca_agg.sewer_infiltration_water
-		, ca_agg.waste_water_production
-		, round(ca_agg.population_dim)::int as population_dim
-		, ca_agg.surface_dim
-		, ca_agg.surface_imp_dim
-		, ca_agg.surface_red_dim
-	    , ca_agg.sewer_infiltration_water_dim
-		, ca_agg.waste_water_production_dim
-	 FROM tww_od.catchment_area_totals ca_tot
-     LEFT JOIN tww_od.hydraulic_char_data hcd ON hcd.obj_id::text = ca_tot.fk_hydraulic_char_data::text
-     LEFT JOIN tww_od.wastewater_node wn ON hcd.fk_wastewater_node::text = wn.obj_id::text
-     LEFT JOIN (
-	   WITH RECURSIVE log_card_tree AS
+WITH RECURSIVE log_card_tree AS
         (
         SELECT
           obj_id,
@@ -39,7 +21,25 @@ CREATE MATERIALIZED VIEW tww_app.vw_catchment_area_totals_aggregated AS
         JOIN
           log_card_tree lt ON lc.fk_next_special_building = lt.obj_id
         )
-        , log_card_agg as(
+	 SELECT
+		  ca_tot.obj_id
+		, round(ca_agg.population)::int as population
+		, ca_agg.surface_area
+		, ca_agg.surface_imp
+		, ca_agg.surface_red
+		, ca_agg.sewer_infiltration_water
+		, ca_agg.waste_water_production
+		, round(ca_agg.population_dim)::int as population_dim
+		, ca_agg.surface_dim
+		, ca_agg.surface_imp_dim
+		, ca_agg.surface_red_dim
+	    , ca_agg.sewer_infiltration_water_dim
+		, ca_agg.waste_water_production_dim
+	 FROM tww_od.catchment_area_totals ca_tot
+     LEFT JOIN tww_od.hydraulic_char_data hcd ON hcd.obj_id::text = ca_tot.fk_hydraulic_char_data::text
+     LEFT JOIN tww_od.wastewater_node wn ON hcd.fk_wastewater_node::text = wn.obj_id::text
+     LEFT JOIN (
+	   WITH log_card_agg as(
         SELECT
           obj_id as child,
           unnest(log_card_path) as parent
@@ -163,9 +163,29 @@ CREATE MATERIALIZED VIEW tww_app.vw_catchment_area_totals_aggregated AS
 		  lc.fk_pwwf_wastewater_node
       )ca_agg
         ON ca_agg.fk_pwwf_wastewater_node::text = wn.obj_id::text
-   WITH DATA;
+   WHERE (SELECT tww_app.assert_log_card_topology(
+       CASE WHEN (SELECT count(*) FROM log_card_tree) <> (SELECT count(*) FROM tww_od.log_card)
+       THEN (SELECT string_agg(lc.obj_id::text, ', ' ORDER BY lc.obj_id)
+             FROM tww_od.log_card lc
+             WHERE NOT EXISTS (SELECT 1 FROM log_card_tree r WHERE r.obj_id = lc.obj_id))
+       END))
+   WITH NO DATA;
 
 CREATE UNIQUE INDEX in_app_vw_catchment_area_totals_aggregated_obj_id
     ON tww_app.vw_catchment_area_totals_aggregated USING btree
     (obj_id COLLATE pg_catalog."default")
     TABLESPACE pg_default;
+
+DO $$
+DECLARE
+    violated_constraint text;
+BEGIN
+    REFRESH MATERIALIZED VIEW tww_app.vw_catchment_area_totals_aggregated;
+EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS violated_constraint = CONSTRAINT_NAME;
+    IF violated_constraint IS DISTINCT FROM 'log_card_downstream_terminates' THEN
+        RAISE;
+    END IF;
+    RAISE WARNING 'GEP aggregate unavailable until log card topology is corrected: %', SQLERRM;
+END;
+$$;

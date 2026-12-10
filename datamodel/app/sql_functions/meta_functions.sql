@@ -33,13 +33,16 @@ DECLARE
     cnt int;
 BEGIN
     FOR mv_record IN
-        SELECT schemaname, matviewname
+        SELECT schemaname, matviewname, ispopulated
         FROM pg_matviews
         WHERE schemaname = _schema_name
 		AND (_all OR matviewname = _matview_name)
     LOOP
         BEGIN
-            EXECUTE format('SELECT COUNT(*) FROM %I.%I', mv_record.schemaname, mv_record.matviewname) INTO cnt;
+            cnt := 0;
+            IF mv_record.ispopulated THEN
+                EXECUTE format('SELECT COUNT(*) FROM %I.%I', mv_record.schemaname, mv_record.matviewname) INTO cnt;
+            END IF;
             IF cnt > 0 THEN
                 EXECUTE format('REFRESH MATERIALIZED VIEW CONCURRENTLY %I.%I WITH DATA',
                     mv_record.schemaname,

@@ -309,6 +309,13 @@ e. sewer_infiltration_water includes upstream log cards
 f. waste_water_production includes upstream log cards
 g. _dim values respectively
 
+Downstream log card chains must terminate for this aggregation. If a chain contains
+a circular reference, refreshing the aggregated view fails and reports the affected
+object IDs. Existing results are retained but may be outdated. After an upgrade
+with circular references, the aggregated view is unavailable until the references
+are corrected and the view is refreshed. DSS import and export do not enforce
+this aggregation-specific condition.
+
 
 Both views map ``catchment_area`` and ``log_card`` via the following procedure:
 
