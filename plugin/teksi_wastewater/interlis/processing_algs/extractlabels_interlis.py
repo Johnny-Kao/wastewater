@@ -26,7 +26,7 @@ class ExtractlabelsInterlisAlgorithm(TwwAlgorithm):
     Otherwise, the output is difficult to use, because the FeatureID isn't stable (since it's the primary
     key of the reach and structure views is not an integer)"""
 
-    tr = partial(QCoreApplication.translate, "ExtractlabelsInterlisAlgorithm")
+    tr = staticmethod(partial(QCoreApplication.translate, "ExtractlabelsInterlisAlgorithm"))
     AVAILABLE_SCALE_PIPELINE_REGISTRY_1_1000 = "Leitungskataster"
     AVAILABLE_SCALE_NETWORK_PLAN_1_250 = "Werkplan.250"  # Defined with subvalue - will be replaced for xtf output back to Werkplan, only choose either or
     AVAILABLE_SCALE_NETWORK_PLAN_1_500 = "Werkplan.500"  # Defined with subvalue - will be replaced for xtf output back to Werkplan, only choose either or
