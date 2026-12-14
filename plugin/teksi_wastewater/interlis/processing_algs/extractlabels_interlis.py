@@ -33,26 +33,40 @@ class ExtractlabelsInterlisAlgorithm(TwwAlgorithm):
     AVAILABLE_SCALE_OVERVIEWMAP_1_10000 = "Uebersichtsplan.UeP10"
     AVAILABLE_SCALE_OVERVIEWMAP_1_5000 = "Uebersichtsplan.UeP5"
     AVAILABLE_SCALE_OVERVIEWMAP_1_2000 = "Uebersichtsplan.UeP2"
+    # Class-level tr() calls are extracted under @default by pylupdate5.
+    # Use the existing catalog context explicitly to preserve its translations.
     AVAILABLE_SCALES = [
         # ili key, display name, scale value
         (
             AVAILABLE_SCALE_PIPELINE_REGISTRY_1_1000,
-            tr("Leitungskataster"),
+            QCoreApplication.translate("@default", "Leitungskataster"),
             1000,
         ),  # TODO: check scale ?
         (
             AVAILABLE_SCALE_NETWORK_PLAN_1_250,
-            tr("Werkplan 1:250"),
+            QCoreApplication.translate("@default", "Werkplan 1:250"),
             250,
         ),  # Option with scale 1:250 labels
         (
             AVAILABLE_SCALE_NETWORK_PLAN_1_500,
-            tr("Werkplan 1:500"),
+            QCoreApplication.translate("@default", "Werkplan 1:500"),
             500,
         ),  # Option with scale 1:500 labels
-        (AVAILABLE_SCALE_OVERVIEWMAP_1_10000, tr("Uebersichtsplan 1:10000"), 10000),
-        (AVAILABLE_SCALE_OVERVIEWMAP_1_5000, tr("Uebersichtsplan 1:5000"), 5000),
-        (AVAILABLE_SCALE_OVERVIEWMAP_1_2000, tr("Uebersichtsplan 1:2000"), 2000),
+        (
+            AVAILABLE_SCALE_OVERVIEWMAP_1_10000,
+            QCoreApplication.translate("@default", "Uebersichtsplan 1:10000"),
+            10000,
+        ),
+        (
+            AVAILABLE_SCALE_OVERVIEWMAP_1_5000,
+            QCoreApplication.translate("@default", "Uebersichtsplan 1:5000"),
+            5000,
+        ),
+        (
+            AVAILABLE_SCALE_OVERVIEWMAP_1_2000,
+            QCoreApplication.translate("@default", "Uebersichtsplan 1:2000"),
+            2000,
+        ),
     ]
 
     OUTPUT = "OUTPUT"
@@ -95,7 +109,7 @@ class ExtractlabelsInterlisAlgorithm(TwwAlgorithm):
                 self.INPUT_SCALES,
                 description=self.tr("Scales to export"),
                 allowMultiple=True,
-                options=[f"{self.tr(i[1])} [1:{i[2]}]" for i in self.AVAILABLE_SCALES],
+                options=[f"{i[1]} [1:{i[2]}]" for i in self.AVAILABLE_SCALES],
                 defaultValue=[i for i in range(len(self.AVAILABLE_SCALES))],
             )
         )
